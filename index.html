@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliability That Users Feel – SLO Journey for Service Owners</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --bg-2: #111a2e;
+    --panel: #16213a;
+    --line: #24314f;
+    --text: #e6ecf7;
+    --muted: #93a1bd;
+    --green: #2ecc71;
+    --green-soft: rgba(46, 204, 113, .14);
+    --amber: #f5b041;
+    --amber-soft: rgba(245, 176, 65, .14);
+    --blue: #4ea8ff;
+    --blue-soft: rgba(78, 168, 255, .14);
+    --red: #ff6b6b;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: #05080f;
+    color: var(--text);
+    font-family: var(--sans);
+    overflow: hidden;
+  }
+
+  /* ---------- Stage (16:9, scales to window) ---------- */
+  .deck {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  .slide {
+    position: absolute;
+    width: min(100vw, calc(100vh * 16 / 9));
+    aspect-ratio: 16 / 9;
+    container-type: size;
+    background:
+      radial-gradient(circle at 85% 10%, rgba(78,168,255,.10), transparent 40%),
+      radial-gradient(circle at 10% 90%, rgba(46,204,113,.08), transparent 40%),
+      linear-gradient(160deg, var(--bg) 0%, var(--bg-2) 100%);
+    padding: 5cqh 6cqw 7cqh;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(2%);
+    transition: opacity .35s ease, transform .35s ease, visibility .35s;
+    overflow: hidden;
+  }
+  .slide.active { opacity: 1; visibility: visible; transform: none; }
+  .slide.prev   { transform: translateX(-2%); }
+
+  /* subtle grid backdrop */
+  .slide::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 4cqw 4cqw;
+    opacity: .18;
+    pointer-events: none;
+    mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
+  }
+  .slide > * { position: relative; }
+
+  /* ---------- Typography ---------- */
+  .kicker {
+    font-family: var(--mono);
+    font-size: 1.6cqw;
+    color: var(--green);
+    letter-spacing: .05em;
+    margin-bottom: 1.5cqh;
+  }
+  .kicker::before { content: "$ "; color: var(--muted); }
+
+  h1 { font-size: 5.4cqw; line-height: 1.05; font-weight: 750; letter-spacing: -.02em; }
+  h2 { font-size: 3.6cqw; line-height: 1.1;  font-weight: 700; letter-spacing: -.01em; margin-bottom: 3cqh; }
+  /* Keep headings fixed at the top; centre the slide body in the remaining space */
+  .slide > h2 { margin-bottom: auto; padding-bottom: 3cqh; }
+  .slide > h2 ~ :nth-last-child(3) { margin-bottom: auto; }
+  h3 { font-size: 1.9cqw; font-weight: 650; margin-bottom: 1cqh; }
+  p, li { font-size: 1.65cqw; line-height: 1.45; color: var(--muted); }
+  strong { color: var(--text); }
+  .accent { color: var(--green); }
+  .amber  { color: var(--amber); }
+  .blue   { color: var(--blue); }
+
+  /* ---------- Footer ---------- */
+  .footer {
+    position: absolute;
+    left: 6cqw; right: 6cqw; bottom: 2.5cqh;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 1.1cqw;
+    color: #5c6b8a;
+  }
+  .status-dot {
+    display: inline-block;
+    width: .8cqw; height: .8cqw;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 .8cqw var(--green);
+    margin-right: .6cqw;
+    vertical-align: middle;
+  }
+
+  /* ---------- Components ---------- */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3cqw; flex: 1; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4cqw; }
+  .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2cqw; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 1.2cqw;
+    padding: 2.4cqw;
+  }
+  .card.green { border-color: rgba(46,204,113,.45); background: linear-gradient(180deg, var(--green-soft), var(--panel)); }
+  .card.amber { border-color: rgba(245,176,65,.45); background: linear-gradient(180deg, var(--amber-soft), var(--panel)); }
+  .card.blue  { border-color: rgba(78,168,255,.45); background: linear-gradient(180deg, var(--blue-soft), var(--panel)); }
+
+  .icon { font-size: 3cqw; margin-bottom: 1.2cqh; display: block; }
+
+  .terminal {
+    font-family: var(--mono);
+    font-size: 1.5cqw;
+    background: #070c17;
+    border: 1px solid var(--line);
+    border-radius: 1cqw;
+    padding: 1.6cqw 2cqw;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+  .terminal .ok   { color: var(--green); }
+  .terminal .warn { color: var(--amber); }
+  .terminal .cmd  { color: var(--text); }
+
+  .pill {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 1.1cqw;
+    padding: .4cqh 1cqw;
+    border-radius: 99px;
+    border: 1px solid currentColor;
+  }
+
+  ul.clean { list-style: none; }
+  ul.clean li { padding-left: 2.4cqw; position: relative; margin-bottom: 1.4cqh; }
+  ul.clean li::before { content: "▸"; position: absolute; left: 0; color: var(--green); }
+
+  /* ---------- Slide 1: title ---------- */
+  .title-wrap { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3cqh; }
+  .title-wrap h1 span { background: linear-gradient(90deg, var(--green), var(--blue)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .title-wrap .sub { font-size: 2.2cqw; color: var(--muted); max-width: 60cqw; }
+
+  /* ---------- Slide 3: bus dots ---------- */
+  .dots {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: .9cqw;
+    width: 32cqw;
+  }
+  .dots span {
+    aspect-ratio: 1;
+    border-radius: 30%;
+    background: var(--green);
+    opacity: .9;
+  }
+  .dots span.late { background: var(--amber); }
+  .legend { display: flex; gap: 2cqw; margin-top: 2cqh; font-size: 1.4cqw; color: var(--muted); }
+  .legend i { display: inline-block; width: 1.2cqw; height: 1.2cqw; border-radius: 30%; margin-right: .6cqw; vertical-align: middle; }
+
+  .quote-big {
+    font-size: 2.6cqw;
+    line-height: 1.3;
+    color: var(--text);
+    border-left: .5cqw solid var(--green);
+    padding-left: 2cqw;
+    margin: 2cqh 0;
+  }
+
+  /* ---------- Slide 4: budget bar ---------- */
+  .budget {
+    margin: 2cqh 0 4cqh;
+  }
+  .bar {
+    display: flex;
+    height: 7cqh;
+    border-radius: 1cqw;
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .bar .goal  { flex: 0 0 82%; background: linear-gradient(90deg, rgba(46,204,113,.25), rgba(46,204,113,.55)); display: flex; align-items: center; padding-left: 2cqw; font-family: var(--mono); font-size: 1.5cqw; color: var(--text); }
+  .bar .room  { flex: 1; background: repeating-linear-gradient(45deg, rgba(245,176,65,.55), rgba(245,176,65,.55) 1cqw, rgba(245,176,65,.3) 1cqw, rgba(245,176,65,.3) 2cqw); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 1.4cqw; color: #1a1205; font-weight: 700; }
+  .bar-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 1.2cqw; color: var(--muted); margin-top: 1cqh; }
+  .bar-note { font-size: 1.3cqw; color: var(--muted); margin-top: .5cqh; font-style: italic; }
+
+  /* ---------- Slide 5: today vs tomorrow ---------- */
+  .compare { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0; }
+  .compare .col-h { font-family: var(--mono); font-size: 1.4cqw; padding: 1cqh 0 1.6cqh; }
+  .compare .row { font-size: 1.55cqw; padding: 1.4cqh 1.4cqw; border-top: 1px solid var(--line); color: var(--muted); }
+  .compare .row.tomorrow { color: var(--text); }
+  .compare .arrow { color: var(--green); font-size: 1.6cqw; padding: 1.4cqh 1.2cqw; border-top: 1px solid var(--line); }
+
+  /* ---------- Slide 6: pipeline ---------- */
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 1.2cqw;
+    margin-top: 2cqh;
+    position: relative;
+  }
+  .pipeline::before {
+    content: "";
+    position: absolute;
+    top: 3.2cqw;
+    left: 4%; right: 4%;
+    height: .3cqw;
+    background: linear-gradient(90deg, var(--blue), var(--green));
+    opacity: .5;
+  }
+  .stage { text-align: center; }
+  .stage .node {
+    width: 6.4cqw; height: 6.4cqw;
+    margin: 0 auto 1.6cqh;
+    border-radius: 50%;
+    background: var(--panel);
+    border: .3cqw solid var(--blue);
+    display: grid; place-items: center;
+    font-size: 2.6cqw;
+    position: relative;
+  }
+  .stage.live .node { border-color: var(--green); box-shadow: 0 0 2cqw rgba(46,204,113,.35); }
+  .stage .num { font-family: var(--mono); font-size: 1.1cqw; color: var(--blue); }
+  .stage.live .num { color: var(--green); }
+  .stage h3 { font-size: 1.6cqw; margin: .6cqh 0; }
+  .stage p { font-size: 1.25cqw; line-height: 1.35; }
+  .zone {
+    display: grid;
+    grid-template-columns: 5fr 1fr;
+    gap: 1.2cqw;
+    margin-top: 4cqh;
+  }
+  .zone div {
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 1.25cqw;
+    padding: 1.2cqh;
+    border-radius: .8cqw;
+  }
+  .zone .safe { border: 1px dashed var(--blue); color: var(--blue); background: var(--blue-soft); }
+  .zone .golive { border: 1px solid var(--green); color: var(--green); background: var(--green-soft); }
+
+  /* ---------- Slide 7: toggles ---------- */
+  .toggles { display: grid; gap: 2cqh; }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 1cqw; padding: 1.8cqh 2cqw;
+  }
+  .toggle-row .label { font-size: 1.6cqw; color: var(--text); }
+  .toggle-row .label small { display: block; font-size: 1.2cqw; color: var(--muted); margin-top: .4cqh; }
+  .switch {
+    width: 6cqw; height: 3cqw; border-radius: 99px;
+    background: #2a3654; position: relative; flex: none;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: .35cqw; left: .4cqw;
+    width: 2.3cqw; height: 2.3cqw; border-radius: 50%; background: var(--muted);
+  }
+  .switch.on { background: var(--green); }
+  .switch.on::after { left: auto; right: .4cqw; background: #fff; }
+
+  /* ---------- Slide 10: next steps ---------- */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4cqw; margin-bottom: 4cqh; }
+  .steps .card .n { font-family: var(--mono); font-size: 3.4cqw; color: var(--green); line-height: 1; margin-bottom: 1.2cqh; display: block; }
+
+  /* ---------- Controls / progress ---------- */
+  .progress {
+    position: fixed; left: 0; bottom: 0; height: 4px;
+    background: linear-gradient(90deg, var(--blue), var(--green));
+    transition: width .35s ease;
+    z-index: 10;
+  }
+  .nav {
+    position: fixed; right: 16px; bottom: 14px; z-index: 10;
+    display: flex; gap: 8px; align-items: center;
+    font-family: var(--mono); font-size: 12px; color: #6e7d9c;
+  }
+  .nav button {
+    background: rgba(22,33,58,.85); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px;
+    width: 32px; height: 32px; cursor: pointer; font-size: 14px;
+  }
+  .nav button:hover { border-color: var(--green); }
+  .nav button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+  /* Controls stay hidden while presenting; shown on mouse move or keyboard focus */
+  .nav, .help { opacity: 0; transition: opacity .3s ease; }
+  body.show-ui .nav, body.show-ui .help, .nav:focus-within { opacity: 1; }
+
+  .notes {
+    position: fixed; left: 16px; right: 16px; bottom: 56px; z-index: 11;
+    max-width: 900px; margin: 0 auto;
+    background: rgba(7,12,23,.96); border: 1px solid var(--green);
+    border-radius: 10px; padding: 16px 20px;
+    font-size: 15px; line-height: 1.5; color: var(--text);
+    display: none;
+  }
+  .notes.show { display: block; }
+  .notes b { color: var(--green); font-family: var(--mono); font-size: 12px; display: block; margin-bottom: 6px; }
+  aside.speaker { display: none; }
+
+  .help {
+    position: fixed; left: 16px; bottom: 14px; z-index: 10;
+    font-family: var(--mono); font-size: 11px; color: #4d5b78;
+  }
+
+  /* ---------- Print: one slide per page ---------- */
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    html, body { overflow: visible; height: auto; background: var(--bg); }
+    .deck { position: static; display: block; }
+    .slide {
+      position: relative;
+      width: 13.333in; height: 7.5in; aspect-ratio: auto;
+      opacity: 1 !important; visibility: visible !important; transform: none !important;
+      break-after: page;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    .nav, .progress, .notes, .help { display: none !important; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide, .progress { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<main class="deck" id="deck">
+
+  <!-- 1. Title -->
+  <section class="slide" aria-label="Title">
+    <div class="title-wrap">
+      <div class="kicker">slo init --together</div>
+      <h1>Reliability<br><span>That Users Feel</span></h1>
+      <p class="sub">An introduction to our Service-Level Objectives journey, for Service Owners</p>
+      <div>
+        <span class="pill accent">SRE</span>&nbsp;
+        <span class="pill blue">DevOps</span>&nbsp;
+        <span class="pill amber">Service Owners</span>
+      </div>
+    </div>
+    <div class="footer"><span><span class="status-dot"></span>status: starting together</span><span>SRE Foundation</span></div>
+    <aside class="speaker">Welcome. Today is not about tools or numbers. It's about agreeing, together, what "good" looks like for your users, and how that helps your team make calmer decisions.</aside>
+  </section>
+
+  <!-- 2. Why are we here -->
+  <section class="slide" aria-label="Why are we here">
+    <div class="kicker">why --are-we-here</div>
+    <h2>Sound familiar?</h2>
+    <div class="grid-3">
+      <div class="card">
+        <span class="icon">🤷</span>
+        <h3>"Is the service okay?"</h3>
+        <p>The answer depends on who you ask, and which dashboard they looked at.</p>
+      </div>
+      <div class="card">
+        <span class="icon">🔔</span>
+        <h3>Every alert feels urgent</h3>
+        <p>Teams get interrupted, even when users haven't noticed anything.</p>
+      </div>
+      <div class="card">
+        <span class="icon">⚖️</span>
+        <h3>Features vs. stability</h3>
+        <p>Deciding what comes first is a debate of opinions, not facts.</p>
+      </div>
+    </div>
+    <p style="margin-top:4cqh;font-size:2cqw;color:var(--text)">SLOs give us <span class="accent">one shared, simple answer</span> to all three.</p>
+    <div class="footer"><span><span class="status-dot"></span>02</span><span>SRE Foundation</span></div>
+    <aside class="speaker">Ask the room: which of these have you experienced in the last month? Let them share one example. This creates the "why" in their own words.</aside>
+  </section>
+
+  <!-- 3. What is an SLO -->
+  <section class="slide" aria-label="What is an SLO">
+    <div class="kicker">explain slo --plain-words</div>
+    <h2>What is an SLO? Think of a bus service.</h2>
+    <div class="grid-2" style="align-items:center">
+      <div>
+        <div class="dots" id="dots" aria-label="100 buses: 95 on time, 5 late"></div>
+        <div class="legend">
+          <span><i style="background:var(--green)"></i>95 on time</span>
+          <span><i style="background:var(--amber)"></i>5 allowed to be late</span>
+        </div>
+      </div>
+      <div>
+        <p>Nobody expects <strong>every</strong> bus to be on time. That's impossible, and very expensive.</p>
+        <p class="quote-big">"95 out of 100 buses arrive within 5 minutes of schedule."</p>
+        <p>That promise is the <strong class="accent">Service-Level Objective</strong>.</p>
+        <p style="margin-top:2cqh">For your service, it might be:</p>
+        <p class="quote-big" style="border-color:var(--blue);font-size:2.1cqw">"99.5% of customers who try to check out, succeed."</p>
+      </div>
+    </div>
+    <div class="footer"><span><span class="status-dot"></span>03</span><span>SRE Foundation</span></div>
+    <aside class="speaker">The key message: an SLO is one simple sentence describing "good" from the user's side, not the server's. The example percentage is illustrative; replace with one of your own services if you can.</aside>
+  </section>
+
+  <!-- 4. Error budget -->
+  <section class="slide" aria-label="Error budget">
+    <div class="kicker">explain error-budget</div>
+    <h2>The 5 late buses? That's your <span class="amber">error budget</span>.</h2>
+    <div class="budget">
+      <div class="bar">
+        <div class="goal">✔ The goal: what users expect</div>
+        <div class="room">room to move</div>
+      </div>
+      <div class="bar-labels"><span>0%</span><span>goal</span><span>100%</span></div>
+      <div class="bar-note">Not to scale: the room to move is drawn larger so it's visible.</div>
+    </div>
+    <div class="grid-2" style="flex:0">
+      <div class="card green">
+        <h3>🟢 Budget healthy</h3>
+        <p><strong>Ship with confidence.</strong> Release, experiment, do planned maintenance. Users are happy.</p>
+      </div>
+      <div class="card amber">
+        <h3>🟠 Budget running low</h3>
+        <p><strong>Stability comes first.</strong> Pause risky changes and fix what's hurting users.</p>
+      </div>
+    </div>
+    <div class="footer"><span><span class="status-dot"></span>04</span><span>SRE Foundation</span></div>
+    <aside class="speaker">The error budget is not a failure allowance to be ashamed of; it's room to innovate. When it's healthy, it's a green light. When it's low, it protects the team's time to fix things.</aside>
+  </section>
+
+  <!-- 5. What's in it for you -->
+  <section class="slide" aria-label="What's in it for you">
+    <div class="kicker">diff today tomorrow</div>
+    <h2>What's in it for you?</h2>
+    <div class="compare">
+      <div class="col-h" style="color:var(--muted)">− today</div><div></div><div class="col-h accent">+ with SLOs</div>
+
+      <div class="row">"Is it okay?" depends on who you ask</div><div class="arrow">→</div><div class="row tomorrow">One shared answer everyone trusts</div>
+      <div class="row">Every alert feels urgent</div><div class="arrow">→</div><div class="row tomorrow">Alerts only when users are really affected</div>
+      <div class="row">Features vs. stability by opinion</div><div class="arrow">→</div><div class="row tomorrow">A clear, agreed rule decides</div>
+      <div class="row">Hard to justify time for tech debt</div><div class="arrow">→</div><div class="row tomorrow">Evidence for when stability must come first</div>
+      <div class="row">Releases are nerve-wracking</div><div class="arrow">→</div><div class="row tomorrow">Healthy budget = ship with confidence</div>
+    </div>
+    <p style="margin-top:2cqh;font-size:1.9cqw;color:var(--text)">In one line: <span class="accent">evidence and autonomy</span> for your team.</p>
+    <div class="footer"><span><span class="status-dot"></span>05</span><span>SRE Foundation</span></div>
+    <aside class="speaker">Spend time here. This is the buy-in slide. Ask: which of these would make the biggest difference to your team?</aside>
+  </section>
+
+  <!-- 6. The journey -->
+  <section class="slide" aria-label="The journey">
+    <div class="kicker">pipeline run slo-journey</div>
+    <h2>The journey: six simple steps</h2>
+    <div class="pipeline">
+      <div class="stage"><div class="node">🤝</div><span class="num">01</span><h3>Get to know each other</h3><p>Pick the 1–2 user journeys that matter most</p></div>
+      <div class="stage"><div class="node">✍️</div><span class="num">02</span><h3>Describe "good"</h3><p>In plain words, from the user's side</p></div>
+      <div class="stage"><div class="node">🎯</div><span class="num">03</span><h3>Agree the goal</h3><p>Realistic, based on how you perform today</p></div>
+      <div class="stage"><div class="node">📜</div><span class="num">04</span><h3>Agree the rules</h3><p>What happens when the budget runs low</p></div>
+      <div class="stage"><div class="node">🧪</div><span class="num">05</span><h3>Practice run</h3><p>Runs in the background, for feedback only</p></div>
+      <div class="stage live"><div class="node">🚀</div><span class="num">06</span><h3>Go live and improve</h3><p>Weekly check-in, quarterly review</p></div>
+    </div>
+    <div class="zone">
+      <div class="safe">steps 1–5: no change to how your team works today</div>
+      <div class="golive">your call ✔</div>
+    </div>
+    <div class="footer"><span><span class="status-dot"></span>06</span><span>SRE Foundation</span></div>
+    <aside class="speaker">Walk through each step briefly. Emphasise that the SRE team does the technical work; owners bring knowledge of their users. Go-live only happens when they agree.</aside>
+  </section>
+
+  <!-- 7. Nothing switches on without you -->
+  <section class="slide" aria-label="Our promise">
+    <div class="kicker">config show --mode=practice</div>
+    <h2>Our promise: <span class="accent">nothing switches on without you</span></h2>
+    <div class="grid-2" style="align-items:start">
+      <div class="toggles">
+        <div class="toggle-row"><div class="label">Measuring "good"<small>Running quietly in the background</small></div><div class="switch on" aria-label="on"></div></div>
+        <div class="toggle-row"><div class="label">Wake-up alerts<small>Off during practice: feedback only</small></div><div class="switch" aria-label="off"></div></div>
+        <div class="toggle-row"><div class="label">Release checks that block<small>Off during practice: advice only</small></div><div class="switch" aria-label="off"></div></div>
+      </div>
+      <div>
+        <div class="terminal">
+          <div><span class="cmd">$ slo status checkout</span></div>
+          <div>mode: <span class="warn">practice</span></div>
+          <div>alerts: <span class="warn">feedback-only</span></div>
+          <div>release-checks: <span class="warn">advisory</span></div>
+          <div>go-live: <span class="ok">waiting for owner ✔</span></div>
+        </div>
+        <p style="margin-top:3cqh">During the practice run you tell us:<br><strong>"this alert was useful"</strong> or <strong>"this one was noise"</strong>.<br>We tune it until you're comfortable.</p>
+      </div>
+    </div>
+    <div class="footer"><span><span class="status-dot"></span>07</span><span>SRE Foundation</span></div>
+    <aside class="speaker">This addresses the biggest fear: "Will this suddenly page my team or block my release?" No. Not until they've seen it work and agreed.</aside>
+  </section>
+
+  <!-- 8. Ask / Give -->
+  <section class="slide" aria-label="What we ask and what you get">
+    <div class="kicker">contract --fair</div>
+    <h2>What we ask, and what you get</h2>
+    <div class="grid-2">
+      <div class="card blue">
+        <h3 class="blue">🙋 What we ask of you</h3>
+        <ul class="clean">
+          <li>A <strong>named owner</strong> for your service</li>
+          <li><strong>3–4 short sessions</strong> over the first two months</li>
+          <li><strong>Honest feedback</strong> during the practice run</li>
+          <li>After go-live: <strong>15 minutes a week</strong></li>
+        </ul>
+      </div>
+      <div class="card green">
+        <h3 class="accent">🎁 What you get from us</h3>
+        <ul class="clean">
+          <li>The SRE team does the <strong>technical setup</strong></li>
+          <li>A <strong>one-page health view</strong> to share upwards</li>
+          <li><strong>Fewer, better alerts</strong></li>
+          <li>A <strong>fair rulebook</strong> that protects your team's time</li>
+          <li>Support all the way, plus a practice run first</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer"><span><span class="status-dot"></span>08</span><span>SRE Foundation</span></div>
+    <aside class="speaker">Adjust the time commitment to your team's reality before presenting.</aside>
+  </section>
+
+  <!-- 9. FAQ -->
+  <section class="slide" aria-label="Questions you might have">
+    <div class="kicker">faq --top 4</div>
+    <h2>Questions you might have</h2>
+    <div class="grid-4">
+      <div class="card"><h3>"Will this be used to judge my team?"</h3><p>No. It's a shared goal. Missing it starts a conversation about priorities, not blame.</p></div>
+      <div class="card"><h3>"Will it slow our releases?"</h3><p>Usually the opposite. A healthy budget is a green light to ship.</p></div>
+      <div class="card"><h3>"Do we have to aim for 100%?"</h3><p>Never. We agree on "good enough for users" and spend the rest on new value.</p></div>
+      <div class="card"><h3>"What if we set the goal wrong?"</h3><p>That's expected. We start realistic and review every quarter.</p></div>
+    </div>
+    <div class="footer"><span><span class="status-dot"></span>09</span><span>SRE Foundation</span></div>
+    <aside class="speaker">Open the floor. Most buy-in happens here. Note every concern raised; follow up on each one.</aside>
+  </section>
+
+  <!-- 10. Next steps -->
+  <section class="slide" aria-label="Next steps">
+    <div class="kicker">next --steps</div>
+    <h2>Let's start, together</h2>
+    <div class="steps">
+      <div class="card"><span class="n">01</span><h3>Book a 45-min intro</h3><p>With the SRE team, at a time that suits you.</p></div>
+      <div class="card"><span class="n">02</span><h3>Bring your service</h3><p>A short description and who uses it.</p></div>
+      <div class="card green"><span class="n">03</span><h3>Leave with a plan</h3><p>Your 1–2 key journeys picked and a date for step 2.</p></div>
+    </div>
+    <p class="quote-big" style="font-size:2cqw">"We're not here to add bureaucracy. We're here to give you a clear, fair way to show how good your service is, and to protect your team's time when it needs attention."</p>
+    <div class="footer"><span><span class="status-dot"></span>status: ready when you are</span><span>Questions? Let's talk.</span></div>
+    <aside class="speaker">Close with a concrete ask: who would like to be one of the first services? Book the intro sessions before people leave the room.</aside>
+  </section>
+
+</main>
+
+<div class="progress" id="progress"></div>
+<div class="notes" id="notes" role="note"><b>SPEAKER NOTES</b><span id="notesText"></span></div>
+<div class="help">← → navigate · N notes · F fullscreen · P print</div>
+<nav class="nav" aria-label="Slide navigation">
+  <button id="prevBtn" aria-label="Previous slide">‹</button>
+  <span id="counter">1 / 10</span>
+  <button id="nextBtn" aria-label="Next slide">›</button>
+</nav>
+
+<script>
+  // Build the 100-bus dot grid (95 on time, 5 late, spread out)
+  const dots = document.getElementById('dots');
+  const late = new Set([12, 37, 58, 74, 91]);
+  for (let i = 0; i < 100; i++) {
+    const s = document.createElement('span');
+    if (late.has(i)) s.className = 'late';
+    dots.appendChild(s);
+  }
+
+  const slides = [...document.querySelectorAll('.slide')];
+  const counter = document.getElementById('counter');
+  const progress = document.getElementById('progress');
+  const notes = document.getElementById('notes');
+  const notesText = document.getElementById('notesText');
+  let current = 0;
+
+  function show(n) {
+    current = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, i) => {
+      s.classList.toggle('active', i === current);
+      s.classList.toggle('prev', i < current);
+      s.setAttribute('aria-hidden', i !== current);
+    });
+    counter.textContent = `${current + 1} / ${slides.length}`;
+    progress.style.width = `${((current + 1) / slides.length) * 100}%`;
+    const sp = slides[current].querySelector('aside.speaker');
+    notesText.textContent = sp ? sp.textContent : '';
+    history.replaceState(null, '', `#${current + 1}`);
+  }
+
+  document.getElementById('prevBtn').onclick = () => show(current - 1);
+  document.getElementById('nextBtn').onclick = () => show(current + 1);
+
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(current + 1); }
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(current - 1); }
+    else if (e.key === 'Home') show(0);
+    else if (e.key === 'End') show(slides.length - 1);
+    else if (e.key.toLowerCase() === 'n') notes.classList.toggle('show');
+    else if (e.key.toLowerCase() === 'f') {
+      document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    }
+    else if (e.key.toLowerCase() === 'p') window.print();
+  });
+
+  // Simple swipe support for tablets
+  let x0 = null;
+  document.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+    x0 = null;
+  });
+
+  const start = parseInt(location.hash.slice(1), 10);
+  show(Number.isFinite(start) ? start - 1 : 0);
+
+  // Reveal controls briefly on mouse movement
+  let uiTimer;
+  document.addEventListener('mousemove', () => {
+    document.body.classList.add('show-ui');
+    clearTimeout(uiTimer);
+    uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 2500);
+  });
+</script>
+</body>
+</html>
